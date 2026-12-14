@@ -101,8 +101,10 @@ export function gravar() {
   clearTimeout(timer);
   try {
     localStorage.setItem(CHAVE, JSON.stringify(state));
+    return true;
   } catch (e) {
     console.error('Não foi possível salvar', e);
+    return false;
   }
 }
 

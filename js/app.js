@@ -10,7 +10,7 @@ import {
   lerCampo, valorCampo, toast,
 } from './ui.js';
 import { usarMoeda, simbolo, opcoesMoeda } from './moeda.js';
-import { novaProposta, formasDePagamento, textoProposta, canvasProposta, pngDe, pdfDe, prepararLogo, validoAte } from './proposta.js';
+import { novaProposta, formasDePagamento, textoProposta, canvasProposta, pngDe, pdfDe, prepararLogo, prepararFoto, validoAte } from './proposta.js';
 
 const S = () => store.get();
 const $main = document.getElementById('main');
@@ -639,6 +639,14 @@ telas.cliente = {
         <div data-html="desconto"></div>
       `)}
       ${cartao(`
+        <h2>Foto da peça</h2>
+        ${pr.foto ? `<img class="foto-peca" src="${pr.foto}" alt="Foto da peça">` : '<p class="ajuda">Opcional. Aparece no orçamento, abaixo do nome da peça.</p>'}
+        <div class="acoes">
+          <label class="btn sec">${pr.foto ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" data-acao="foto" hidden></label>
+          ${pr.foto ? '<button class="link" data-acao="removerFoto">Remover</button>' : ''}
+        </div>
+      `)}
+      ${cartao(`
         <h2>Formas de pagamento</h2>
         ${marca('avista', 'À vista (Pix ou dinheiro)')}
         ${marca('entrada', 'Entrada + restante na entrega')}
@@ -1056,6 +1064,7 @@ const acoes = {
     marcarEnviado(o);
     toast('Texto copiado. É só colar no WhatsApp.');
   },
+  removerFoto() { acharOrc(rota().id).proposta.foto = null; store.salvar(); render(); },
   removerLogo() { S().atelie.logo = null; store.salvar(); render(); },
   mes(el) { ui.mes = mesDe(somaMeses(`${ui.mes}-01`, Number(el.dataset.d))); render(); },
   apagarTudo() {
@@ -1081,6 +1090,18 @@ $main.addEventListener('change', (ev) => {
   if (el.dataset.acao === 'logo' && el.files[0]) {
     prepararLogo(el.files[0]).then((logo) => { S().atelie.logo = logo; store.salvar(); render(); toast('Logo salva'); })
       .catch((e) => toast(e.message));
+    return;
+  }
+  if (el.dataset.acao === 'foto' && el.files[0]) {
+    const pr = acharOrc(rota().id)?.proposta;
+    if (!pr) return;
+    const antes = pr.foto;
+    prepararFoto(el.files[0]).then((foto) => {
+      pr.foto = foto;
+      // A memória do aparelho é limitada: se a foto não couber, desfaz.
+      if (!store.gravar()) { pr.foto = antes; store.gravar(); render(); toast('A memória do app está cheia. Remova fotos de orçamentos antigos.'); return; }
+      render(); toast('Foto salva');
+    }).catch((e) => toast(e.message));
     return;
   }
   if (el.dataset.acao === 'moeda') { S().moeda = el.value; store.salvar(); render(); toast('Moeda trocada'); return; }

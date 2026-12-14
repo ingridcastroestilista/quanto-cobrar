@@ -159,6 +159,7 @@ export async function canvasProposta(o, pr, a) {
   const serif = '"Fraunces", Georgia, serif';
   const sans = '"Inter", system-ui, sans-serif';
   const logo = a.logo ? await carregarImg(a.logo) : null;
+  const foto = pr.foto ? await carregarImg(pr.foto) : null;
 
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
@@ -176,6 +177,11 @@ export async function canvasProposta(o, pr, a) {
 
   add(`Orçamento para ${o.cliente || 'você'}`, `500 36px ${sans}`, COR.tinta2, 64);
   add(o.peca || 'Peça sob medida', `600 62px ${serif}`, COR.tinta, 10);
+  if (foto) {
+    // Foto da peça: ocupa a largura toda, sem passar de 1000px de altura.
+    const k = Math.min((W - 2 * M) / foto.width, 1000 / foto.height);
+    blocos.push({ ls: [], alt: 0, foto, fw: foto.width * k, h: foto.height * k, antes: 32 });
+  }
   add(brl(pr.valor), `600 112px ${serif}`, COR.acento, 26, { linhaDepois: true });
 
   titulo('Formas de pagamento');
@@ -197,7 +203,7 @@ export async function canvasProposta(o, pr, a) {
   add(`Orçamento válido até ${dataBR(validoAte(pr))}`, `500 30px ${sans}`, COR.tinta2, 56);
 
   const topo = logo ? 280 : 210;
-  const corpo = blocos.reduce((t, b) => t + b.antes + b.ls.length * b.alt + (b.linhaDepois ? 30 : 0), 0);
+  const corpo = blocos.reduce((t, b) => t + b.antes + b.ls.length * b.alt + (b.h || 0) + (b.linhaDepois ? 30 : 0), 0);
   const cont = contatos(a);
   const rodape = cont.length ? 150 : 64;
   c.width = W;
@@ -233,6 +239,17 @@ export async function canvasProposta(o, pr, a) {
   let y = topo - 40;
   for (const b of blocos) {
     y += b.antes;
+    if (b.foto) {
+      const x = (W - b.fw) / 2;
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, b.fw, b.h, 18); else ctx.rect(x, y, b.fw, b.h);
+      ctx.clip();
+      ctx.drawImage(b.foto, x, y, b.fw, b.h);
+      ctx.restore();
+      y += b.h;
+      continue;
+    }
     ctx.font = b.fonte;
     ctx.fillStyle = b.cor;
     if ('letterSpacing' in ctx) ctx.letterSpacing = b.espaco ? '3px' : '0px';
@@ -298,6 +315,25 @@ export function montarPdf(jpeg, w, h) {
   put(`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`);
   put(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(partes, { type: 'application/pdf' });
+}
+
+// ---------- Foto da peça: diminui bastante, porque fica guardada no aparelho ----------
+
+export async function prepararFoto(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  const img = await carregarImg(url);
+  URL.revokeObjectURL(url);
+  if (!img) throw new Error('Não foi possível abrir essa foto.');
+  const max = 900;
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.72);
 }
 
 // ---------- Logo: diminui para não pesar no celular ----------
